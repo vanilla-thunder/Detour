@@ -19,9 +19,27 @@ const ANSI = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "whi
 
 const t = (id: string, name: string, base: string, normal: string, bright: string): Theme => ({ id, name, c: [...base.split(" "), ...normal.split(" "), ...bright.split(" ")] });
 
+const DETOUR_DARK = t("detour-dark", "Detour Dark", "#0b0c0e #d9dbe1 #8d9cff #7a8cff52", "#1b1d22 #ef6461 #4cc38a #e5a54b #7a8cff #c58af9 #56c7d8 #c9ccd5", "#5d616c #ff8582 #6fd8a4 #f2c178 #9eabff #d8acff #7fdcea #f2f3f6");
+const DETOUR_LIGHT = t("detour-light", "Detour Light", "#fbfbfc #17181c #4d5ee8 #4d5ee833", "#17181c #d6453f #2f9e66 #b7791f #4d5ee8 #9a4fd0 #1d8fa3 #8a8d96", "#4f525a #e5534b #38b174 #c98a2a #6573f0 #ad66de #2aa5ba #c9cbd1");
+
+/** Detour's own look on another background, to tell servers apart at a glance (production, staging, development). */
+const tinted = (base: Theme, colour: string, bg: string): Theme => ({ id: `${base.id}-${colour.toLowerCase()}`, name: `${base.name} ${colour}`, c: [bg, ...base.c.slice(1)] });
+
 export const builtinThemes: Theme[] = [
-  t("detour-dark", "Detour Dark", "#0b0c0e #d9dbe1 #8d9cff #7a8cff52", "#1b1d22 #ef6461 #4cc38a #e5a54b #7a8cff #c58af9 #56c7d8 #c9ccd5", "#5d616c #ff8582 #6fd8a4 #f2c178 #9eabff #d8acff #7fdcea #f2f3f6"),
-  t("detour-light", "Detour Light", "#fbfbfc #17181c #4d5ee8 #4d5ee833", "#17181c #d6453f #2f9e66 #b7791f #4d5ee8 #9a4fd0 #1d8fa3 #8a8d96", "#4f525a #e5534b #38b174 #c98a2a #6573f0 #ad66de #2aa5ba #c9cbd1"),
+  DETOUR_DARK,
+  DETOUR_LIGHT,
+  ...[
+    ["Red", "#460b0b"],
+    ["Yellow", "#422d00"],
+    ["Green", "#10261a"],
+    ["Blue", "#091f34"],
+  ].map(([colour, bg]) => tinted(DETOUR_DARK, colour!, bg!)),
+  ...[
+    ["Red", "#ffebe9"],
+    ["Yellow", "#fff2cc"],
+    ["Green", "#dafbe1"],
+    ["Blue", "#e3e5fb"],
+  ].map(([colour, bg]) => tinted(DETOUR_LIGHT, colour!, bg!)),
   t("one-dark", "One Dark", "#282c34 #abb2bf #528bff #3e4451", "#282c34 #e06c75 #98c379 #e5c07b #61afef #c678dd #56b6c2 #abb2bf", "#5c6370 #e06c75 #98c379 #e5c07b #61afef #c678dd #56b6c2 #ffffff"),
   t("dracula", "Dracula", "#282a36 #f8f8f2 #f8f8f2 #44475a", "#21222c #ff5555 #50fa7b #f1fa8c #bd93f9 #ff79c6 #8be9fd #f8f8f2", "#6272a4 #ff6e6e #69ff94 #ffffa5 #d6acff #ff92df #a4ffff #ffffff"),
   t("nord", "Nord", "#2e3440 #d8dee9 #d8dee9 #434c5e", "#3b4252 #bf616a #a3be8c #ebcb8b #81a1c1 #b48ead #88c0d0 #e5e9f0", "#4c566a #bf616a #a3be8c #ebcb8b #81a1c1 #b48ead #8fbcbb #eceff4"),
