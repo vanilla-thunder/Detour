@@ -1633,6 +1633,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tokio",
  "trash",
+ "windows",
 ]
 
 [[package]]

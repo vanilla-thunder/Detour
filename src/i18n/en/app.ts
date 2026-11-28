@@ -71,6 +71,7 @@ const en = {
     noRecovery: "A forgotten master password can't be recovered.",
     create: "Create vault",
     unlock: "Unlock",
+    hello: "Windows Hello",
   },
 };
 
