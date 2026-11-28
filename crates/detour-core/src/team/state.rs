@@ -338,6 +338,8 @@ pub struct State {
     applied: Vec<Applied>,
     /// Entries written after their author lost the right they needed.
     exclude: HashSet<String>,
+    /// Records of a type a newer version added: skipped whole, without a problem.
+    newer: HashSet<String>,
 }
 
 impl State {
@@ -594,7 +596,13 @@ fn apply_entry(st: &mut State, e: &Entry, root: &str, excluded: &HashSet<String>
                 continue;
             };
             let Ok(payload) = serde_json::from_slice::<Payload>(&plain) else {
-                reject(st, "unreadable changes");
+                // A record this version knows can't turn into one it doesn't: that would hide its later changes.
+                match newer_record(&plain).filter(|rid| !st.records.get(rid).is_some_and(|r| r.coll.is_some())) {
+                    Some(rid) => {
+                        st.newer.insert(rid);
+                    }
+                    None => reject(st, "unreadable changes"),
+                }
                 continue;
             };
             match payload {
@@ -605,6 +613,8 @@ fn apply_entry(st: &mut State, e: &Entry, root: &str, excluded: &HashSet<String>
                         }
                     }
                 }
+                // A newer version's record: its later changes (delete, access, keys) carry no type.
+                Payload::Record { record, .. } if st.newer.contains(&record) => {}
                 Payload::Record { record, section, ops } => {
                     for op in ops {
                         if let Err(why) = apply_record(st, &record, section, op, &version, &mut ctx) {
@@ -618,6 +628,20 @@ fn apply_entry(st: &mut State, e: &Entry, root: &str, excluded: &HashSet<String>
             st.applied.push(Applied { hash: e.hash.clone(), author: b.author.clone(), device: b.device.clone(), seq: b.seq, needs: ctx.needs });
         }
     }
+}
+
+/// The record a part creates or changes when it fails to read only because it
+/// sets a record type this version doesn't know (a newer one added it).
+fn newer_record(plain: &[u8]) -> Option<String> {
+    let v: Value = serde_json::from_slice(plain).ok()?;
+    if v.get("scope")? != "record" {
+        return None;
+    }
+    let unknown = |op: &Value| op.get("op").is_some_and(|o| o == "set") && op.get("coll").is_some_and(|c| c.is_string() && serde_json::from_value::<Coll>(c.clone()).is_err());
+    if !v.get("ops")?.as_array()?.iter().any(unknown) {
+        return None;
+    }
+    v.get("record")?.as_str().map(str::to_owned)
 }
 
 struct Ctx {

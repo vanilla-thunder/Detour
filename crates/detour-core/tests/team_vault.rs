@@ -716,3 +716,30 @@ fn members_who_read_the_same_see_the_same_state_fingerprint() {
     bob.reload().unwrap();
     assert_eq!(alice.view().state_fingerprint, bob.view().state_fingerprint);
 }
+
+#[test]
+fn a_newer_versions_record_type_is_skipped_without_a_problem() {
+    let (t, mut a) = new_team();
+    a.put(hosts(vec![host("h1", "api-1")])).unwrap();
+    let r = raw(&t.path, &t.alice);
+    let team = r.team_key(&t.path);
+    let h1 = r.key_for(&t.path, "h1", Section::Meta);
+    let part = |key: &Key, rid: &str, ops: &str| log::seal_data(key, format!(r#"{{"scope":"record","record":"{rid}","section":"meta","ops":{ops}}}"#).as_bytes()).unwrap();
+    let newer = r#"[{"op":"set","coll":"hologram","fields":{"name":"x"}}]"#;
+    let label = |l: &str| sealed(&h1, &Payload::Record { record: "h1".into(), section: Section::Meta, ops: vec![RecordOp::Set { coll: Coll::Host, fields: BTreeMap::from([("label".into(), l.into())]) }] });
+    let at = |c: u32| Hlc { ms: u64::MAX / 2, c };
+
+    // Created and later deleted by a newer version, beside a change this version knows.
+    forge(&t.path, a.id(), &t.alice, "alice-new", at(0), vec![part(&team, "t1", newer), label("api-2")]);
+    forge(&t.path, a.id(), &t.alice, "alice-new", at(1), vec![part(&team, "t1", r#"[{"op":"delete"}]"#)]);
+    a.reload().unwrap();
+    assert_eq!(a.view().data.hosts[0].label, "api-2");
+    assert!(!has_problem(&a, |p| matches!(p, Problem::Rejected { .. })));
+
+    // A known record can't be passed off as a newer type to hide its later changes.
+    forge(&t.path, a.id(), &t.alice, "alice-new", at(2), vec![part(&h1, "h1", newer)]);
+    forge(&t.path, a.id(), &t.alice, "alice-new", at(3), vec![label("api-3")]);
+    a.reload().unwrap();
+    assert_eq!(a.view().data.hosts[0].label, "api-3");
+    assert!(has_problem(&a, |p| matches!(p, Problem::Rejected { reason, .. } if reason == "unreadable changes")));
+}
