@@ -72,6 +72,7 @@ const ru: typeof en = {
     noRecovery: "Забытый мастер-пароль восстановить нельзя.",
     create: "Создать vault",
     unlock: "Разблокировать",
+    hello: "Windows Hello",
   },
 };
 

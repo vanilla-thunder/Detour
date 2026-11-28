@@ -72,6 +72,7 @@ const es: typeof en = {
     noRecovery: "Una contraseña maestra olvidada no se puede recuperar.",
     create: "Crear bóveda",
     unlock: "Desbloquear",
+    hello: "Windows Hello",
   },
 };
 

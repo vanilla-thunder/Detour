@@ -72,6 +72,7 @@ const uk: typeof en = {
     noRecovery: "Забутий майстер-пароль відновити неможливо.",
     create: "Створити сховище",
     unlock: "Розблокувати",
+    hello: "Windows Hello",
   },
 };
 

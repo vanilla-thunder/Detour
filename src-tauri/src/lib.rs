@@ -16,6 +16,8 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager, State};
 
+mod quick_unlock;
+
 /// The connection to the core, made on first use and again after the core went away.
 struct Core {
     data_dir: PathBuf,
@@ -530,6 +532,10 @@ pub fn builder<R: tauri::Runtime>(builder: tauri::Builder<R>, data_dir: PathBuf)
             window_show,
             cli_status,
             cli_install,
+            quick_unlock::quick_unlock_available,
+            quick_unlock::quick_unlock,
+            quick_unlock::quick_unlock_enable,
+            quick_unlock::quick_unlock_disable,
         ])
 }
 
