@@ -111,6 +111,9 @@ pub struct VaultUpdate {
     /// The same for groups.
     #[serde(default)]
     pub groups: Option<Vec<Group>>,
+    /// The same for terminal themes.
+    #[serde(default)]
+    pub themes: Option<Vec<TerminalTheme>>,
 }
 
 /// Makes the SOCKS5 and HTTP proxies written into hosts saved proxies the hosts refer to.
@@ -290,6 +293,7 @@ impl Store {
             tunnels: v.tunnels.clone(),
             proxies: v.proxies.iter().map(ProxyView::from).collect(),
             groups: v.groups.clone(),
+            themes: v.themes.clone(),
         })
     }
 
@@ -313,6 +317,7 @@ impl Store {
                 let old = old_hosts.remove(&v.id);
                 // Login time is recorded by the core, never edited by a UI.
                 let last_connected = old.as_ref().and_then(|h| h.last_connected);
+                let terminal_theme = v.terminal_theme.unwrap_or_else(|| old.as_ref().and_then(|h| h.terminal_theme.clone()));
                 let kept_proxy = v.new_proxy_password.filter(|p| !p.is_empty()).or_else(|| old.as_ref().and_then(|h| h.proxy_password.clone()));
                 let kept = v.new_password.filter(|p| !p.is_empty()).or_else(|| old.and_then(|h| h.password)).or_else(|| trash_passwords.remove(&v.id));
                 Host {
@@ -322,6 +327,7 @@ impl Store {
                     proxy_id: v.proxy_id,
                     order: v.order,
                     forward_agent: v.forward_agent,
+                    terminal_theme,
                     last_connected,
                     id: v.id,
                     group: v.group,
@@ -356,6 +362,9 @@ impl Store {
         vault.tunnels = update.tunnels;
         if let Some(groups) = update.groups {
             vault.groups = groups;
+        }
+        if let Some(themes) = update.themes {
+            vault.themes = themes.into_iter().filter(TerminalTheme::is_valid).collect();
         }
         if let Some(proxies) = update.proxies {
             let mut old: HashMap<String, ProxyEntry> = std::mem::take(&mut trash_proxies);
@@ -1499,7 +1508,7 @@ impl Store {
             password: None,
             proxy: None,
             proxy_password: None, proxy_id: None,
-            forward_agent: false, order: None,
+            forward_agent: false, order: None, terminal_theme: None,
         };
         let known = v.known_hosts.iter().find(|k| k.endpoint == endpoint(&host)).cloned();
         Ok(Remote::Ssh { request: ssh::ConnectRequest { host, key, secret: None, known, trust_fingerprint, route: ssh::Route::Direct }, path: url.path })
@@ -1673,11 +1682,11 @@ mod tests {
     }
 
     fn host(id: &str, auth: Auth) -> HostView {
-        HostView { id: id.into(), group: "g".into(), label: id.into(), address: "127.0.0.1".into(), port: 22, user: "u".into(), auth, tags: vec![], last_connected: None, has_password: false, new_password: None, own: None, proxy: None, has_proxy_password: false, new_proxy_password: None, proxy_id: None, forward_agent: false, order: None }
+        HostView { id: id.into(), group: "g".into(), label: id.into(), address: "127.0.0.1".into(), port: 22, user: "u".into(), auth, tags: vec![], last_connected: None, has_password: false, new_password: None, own: None, proxy: None, has_proxy_password: false, new_proxy_password: None, proxy_id: None, forward_agent: false, order: None, terminal_theme: None }
     }
 
     fn update(hosts: Vec<HostView>, keys: Vec<KeyView>) -> VaultUpdate {
-        VaultUpdate { hosts, keys, snippets: vec![], tunnels: vec![], proxies: None, groups: None }
+        VaultUpdate { hosts, keys, snippets: vec![], tunnels: vec![], proxies: None, groups: None, themes: None }
     }
 
     #[test]
@@ -1902,6 +1911,7 @@ impl Store {
                 proxy_password: None, proxy_id: None,
                 forward_agent: h.forward_agent,
                 order: None,
+                terminal_theme: None,
             });
             result.hosts += 1;
         }
@@ -1922,7 +1932,7 @@ impl Store {
                             Some(id) => id,
                             None => {
                                 let id = crate::new_id();
-                                v.hosts.push(Host { id: id.clone(), group: IMPORT_GROUP.into(), label: hop.clone(), address, port, user, auth: Auth::Agent, tags: vec![], last_connected: None, password: None, proxy: None, proxy_password: None, proxy_id: None, forward_agent: false, order: None });
+                                v.hosts.push(Host { id: id.clone(), group: IMPORT_GROUP.into(), label: hop.clone(), address, port, user, auth: Auth::Agent, tags: vec![], last_connected: None, password: None, proxy: None, proxy_password: None, proxy_id: None, forward_agent: false, order: None, terminal_theme: None });
                                 result.hosts += 1;
                                 // A hop written out in full goes through the hop before it.
                                 if let Some(prev) = &previous
@@ -2084,6 +2094,7 @@ impl Store {
                 proxy_id: None,
                 forward_agent: false,
                 order: None,
+                terminal_theme: None,
             });
             result.hosts += 1;
         }
@@ -2103,7 +2114,7 @@ impl Store {
                             None => {
                                 let id = crate::new_id();
                                 let group = if h.group.is_empty() { client.name().to_string() } else { h.group.clone() };
-                                v.hosts.push(Host { id: id.clone(), group, label: j.address.clone(), address: j.address.clone(), port: j.port, user: j.user.clone(), auth: Auth::Agent, tags: vec![], last_connected: None, password: None, proxy: None, proxy_password: None, proxy_id: None, forward_agent: false, order: None });
+                                v.hosts.push(Host { id: id.clone(), group, label: j.address.clone(), address: j.address.clone(), port: j.port, user: j.user.clone(), auth: Auth::Agent, tags: vec![], last_connected: None, password: None, proxy: None, proxy_password: None, proxy_id: None, forward_agent: false, order: None, terminal_theme: None });
                                 result.hosts += 1;
                                 id
                             }
@@ -2474,7 +2485,7 @@ mod bundle_tests {
     }
 
     fn host(id: &str, address: &str, auth: Auth) -> Host {
-        Host { id: id.into(), group: "Web".into(), label: id.into(), address: address.into(), port: 22, user: "root".into(), auth, tags: vec![], last_connected: Some(1), password: None, proxy: None, proxy_password: None, proxy_id: None, forward_agent: false, order: Some(2.0) }
+        Host { id: id.into(), group: "Web".into(), label: id.into(), address: address.into(), port: 22, user: "root".into(), auth, tags: vec![], last_connected: Some(1), password: None, proxy: None, proxy_password: None, proxy_id: None, forward_agent: false, order: Some(2.0), terminal_theme: None }
     }
 
     /// web (a password, a saved SOCKS proxy with a password, a pinned key) and db, through web with a key.
@@ -2573,7 +2584,7 @@ mod repo_key_tests {
         let mut st = s.lock().unwrap();
         let v = st.view().unwrap();
         let keys = v.keys.into_iter().filter(|k| k.id != id).collect();
-        st.put(VaultUpdate { hosts: v.hosts, keys, snippets: v.snippets, tunnels: v.tunnels, proxies: None, groups: Some(v.groups) })
+        st.put(VaultUpdate { hosts: v.hosts, keys, snippets: v.snippets, tunnels: v.tunnels, proxies: None, groups: Some(v.groups), themes: None })
     }
 
     /// As if this device reached its synced vault in Git with this key.

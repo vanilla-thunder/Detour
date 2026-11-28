@@ -573,6 +573,8 @@ impl TeamVault {
             tunnels: self.records(Coll::Tunnel),
             proxies: self.records::<ProxyEntry>(Coll::Proxy).iter().map(ProxyView::from).collect(),
             groups: self.records(Coll::Group),
+            // Colours go into style sheets: a theme that isn't plain hex codes is not shown.
+            themes: self.records::<TerminalTheme>(Coll::Theme).into_iter().filter(TerminalTheme::is_valid).collect(),
         }
     }
 
@@ -691,7 +693,7 @@ impl TeamVault {
         if changed.is_empty() {
             return Ok(());
         }
-        self.require_level(rid, Level::Edit)?;
+        self.require_level(rid, coll.edit_level())?;
         let (meta, secret) = split(coll, changed);
         if !meta.is_empty() {
             d.rec(rid, Section::Meta, RecordOp::Set { coll, fields: meta });
@@ -703,7 +705,11 @@ impl TeamVault {
     }
 
     fn delete_record(&self, d: &mut Draft, rid: &str) -> Result<()> {
-        self.require_level(rid, Level::Edit)?;
+        let coll = self.state.records.get(rid).and_then(|r| r.coll);
+        if coll.is_some_and(Coll::admins_only) {
+            self.require_role(Role::Admin)?;
+        }
+        self.require_level(rid, coll.map_or(Level::Edit, Coll::edit_level))?;
         d.rec(rid, Section::Meta, RecordOp::Delete);
         Ok(())
     }
@@ -736,6 +742,8 @@ impl TeamVault {
                 proxy: v.proxy.clone(),
                 proxy_id: v.proxy_id.clone(),
                 order: v.order,
+                // A client that doesn't know themes leaves the host's as it is.
+                terminal_theme: v.terminal_theme.clone().unwrap_or_else(|| self.any_record::<Host>(&v.id).and_then(|h| h.terminal_theme)),
                 // Each member's own choice, kept in their personal vault.
                 forward_agent: false,
             };
@@ -808,6 +816,18 @@ impl TeamVault {
                 self.delete_record(&mut d, id)?;
             }
         }
+        if let Some(themes) = &update.themes {
+            // Owners and admins only: the logs refuse anyone else's change anyway.
+            let old_themes: BTreeMap<String, TerminalTheme> = self.records::<TerminalTheme>(Coll::Theme).into_iter().map(|t| (t.id.clone(), t)).collect();
+            for t in themes.iter().filter(|t| t.is_valid() && old_themes.get(&t.id) != Some(*t)) {
+                self.require_role(Role::Admin)?;
+                self.put_record(&mut d, Coll::Theme, &t.id, old_themes.get(&t.id).map(|o| fields_of(o, &[])), fields_of(t, &[]))?;
+            }
+            for id in old_themes.keys().filter(|id| !themes.iter().any(|t| &t.id == *id)) {
+                self.require_role(Role::Admin)?;
+                self.delete_record(&mut d, id)?;
+            }
+        }
         if let Some(proxies) = &update.proxies {
             let old_proxies: BTreeMap<String, ProxyEntry> = self.records::<ProxyEntry>(Coll::Proxy).into_iter().map(|p| (p.id.clone(), p)).collect();
             for v in proxies {
@@ -857,7 +877,7 @@ impl TeamVault {
                     if changed.is_empty() {
                         continue;
                     }
-                    self.require_level(&id, Level::Edit)?;
+                    self.require_level(&id, coll.edit_level())?;
                     let (meta, secret) = split(coll, changed);
                     if !meta.is_empty() {
                         d.rec(&id, Section::Meta, RecordOp::Set { coll, fields: meta });
@@ -1052,14 +1072,13 @@ impl TeamVault {
         d.team.push(TeamOp::MemberPut { member: m.clone(), cutoff: Cutoff::new() });
         // Every team key, so the newcomer can read the whole member history.
         d.give(&m, self.team_keys());
-        if access > Level::None {
-            for (rid, r) in &self.state.records {
-                let Some(coll) = r.coll else { continue };
-                let level = access.normalize(coll);
-                if self.level(rid) >= level && self.holds_current(rid, level) {
-                    d.rec(rid, Section::Meta, RecordOp::Grant { member: m.id.clone(), level, cutoff: Cutoff::new() });
-                    d.give(&m, self.record_keys_up_to(rid, level));
-                }
+        for (rid, r) in &self.state.records {
+            let Some(coll) = r.coll else { continue };
+            // Themes are for everyone, whatever else they see; admins change them by their role.
+            let level = if coll.admins_only() { Level::View } else { access.normalize(coll) };
+            if level > Level::None && self.level(rid) >= level && self.holds_current(rid, level) {
+                d.rec(rid, Section::Meta, RecordOp::Grant { member: m.id.clone(), level, cutoff: Cutoff::new() });
+                d.give(&m, self.record_keys_up_to(rid, level));
             }
         }
         self.write(d)

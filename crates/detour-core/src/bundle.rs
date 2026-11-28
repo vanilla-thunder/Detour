@@ -141,6 +141,7 @@ mod tests {
             proxy_id: None,
             forward_agent: false,
             order: None,
+            terminal_theme: None,
         }
     }
 

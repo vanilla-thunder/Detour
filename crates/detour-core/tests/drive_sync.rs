@@ -18,7 +18,7 @@ fn temp_dir(tag: &str) -> PathBuf {
 }
 
 fn host(id: &str, label: &str) -> HostView {
-    HostView { id: id.into(), group: "g".into(), label: label.into(), address: "10.0.0.1".into(), port: 22, user: "root".into(), auth: Auth::Agent, tags: vec![], last_connected: None, has_password: false, new_password: None, own: None, proxy: None, has_proxy_password: false, new_proxy_password: None, proxy_id: None, forward_agent: false, order: None }
+    HostView { id: id.into(), group: "g".into(), label: label.into(), address: "10.0.0.1".into(), port: 22, user: "root".into(), auth: Auth::Agent, tags: vec![], last_connected: None, has_password: false, new_password: None, own: None, proxy: None, has_proxy_password: false, new_proxy_password: None, proxy_id: None, forward_agent: false, order: None, terminal_theme: None }
 }
 
 /// A store signed in to OneDrive (the token is never used: the drive is in memory).
@@ -38,7 +38,7 @@ fn folder() -> (FakeDrive, DriveRemote) {
 }
 
 fn put(s: &Mutex<Store>, id: &str, hosts: Vec<HostView>) {
-    s.lock().unwrap().team_put(id, VaultUpdate { hosts, keys: vec![], snippets: vec![], tunnels: vec![], proxies: None, groups: None }).unwrap();
+    s.lock().unwrap().team_put(id, VaultUpdate { hosts, keys: vec![], snippets: vec![], tunnels: vec![], proxies: None, groups: None, themes: None }).unwrap();
 }
 
 #[tokio::test]
@@ -112,7 +112,7 @@ async fn a_personal_vault_syncs_through_a_drive_and_its_teams_follow() {
     let (_d1, sync_folder) = folder();
     let (_d2, team_folder) = folder();
     let laptop = store("laptop");
-    laptop.lock().unwrap().put(VaultUpdate { hosts: vec![host("h1", "mine")], keys: vec![], snippets: vec![], tunnels: vec![], proxies: None, groups: None }).unwrap();
+    laptop.lock().unwrap().put(VaultUpdate { hosts: vec![host("h1", "mine")], keys: vec![], snippets: vec![], tunnels: vec![], proxies: None, groups: None, themes: None }).unwrap();
     sync::enable_remote_sync(&laptop, Place::Drive(sync_folder.clone()), None).await.unwrap();
     let st = laptop.lock().unwrap().sync_status().unwrap();
     assert!(st.enabled && !st.git && st.storage.as_deref() == Some("onedrive") && !st.pending && st.error.is_none(), "{st:?}");

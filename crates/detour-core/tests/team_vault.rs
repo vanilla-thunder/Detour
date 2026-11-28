@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use detour_core::Error;
 use detour_core::identity::Identity;
-use detour_core::model::{Auth, HostView, KeyAlgorithm, Snippet, VaultView};
+use detour_core::model::{Auth, HostView, KeyAlgorithm, Snippet, TerminalTheme, VaultView};
 use detour_core::store::VaultUpdate;
 use detour_core::team::log::{self, Body, Folder, Head, Hlc, Key, Part};
 use detour_core::team::state::{Coll, Level, Member, Payload, Problem, RecordOp, Role, Section, TeamOp};
@@ -24,7 +24,7 @@ fn temp_dir() -> PathBuf {
 }
 
 fn host(id: &str, label: &str) -> HostView {
-    HostView { id: id.into(), group: "g".into(), label: label.into(), address: "10.0.0.1".into(), port: 22, user: "root".into(), auth: Auth::Password, tags: vec![], last_connected: None, has_password: false, new_password: None, own: None, proxy: None, has_proxy_password: false, new_proxy_password: None, proxy_id: None, forward_agent: false, order: None }
+    HostView { id: id.into(), group: "g".into(), label: label.into(), address: "10.0.0.1".into(), port: 22, user: "root".into(), auth: Auth::Password, tags: vec![], last_connected: None, has_password: false, new_password: None, own: None, proxy: None, has_proxy_password: false, new_proxy_password: None, proxy_id: None, forward_agent: false, order: None, terminal_theme: None }
 }
 
 fn with_password(mut h: HostView, pw: &str) -> HostView {
@@ -33,11 +33,11 @@ fn with_password(mut h: HostView, pw: &str) -> HostView {
 }
 
 fn hosts(hs: Vec<HostView>) -> VaultUpdate {
-    VaultUpdate { hosts: hs, keys: vec![], snippets: vec![], tunnels: vec![], proxies: None, groups: None }
+    VaultUpdate { hosts: hs, keys: vec![], snippets: vec![], tunnels: vec![], proxies: None, groups: None, themes: None }
 }
 
 fn update_from(data: &VaultView) -> VaultUpdate {
-    VaultUpdate { hosts: data.hosts.clone(), keys: data.keys.clone(), snippets: data.snippets.clone(), tunnels: data.tunnels.clone(), proxies: None, groups: None }
+    VaultUpdate { hosts: data.hosts.clone(), keys: data.keys.clone(), snippets: data.snippets.clone(), tunnels: data.tunnels.clone(), proxies: None, groups: None, themes: None }
 }
 
 struct Team {
@@ -383,7 +383,7 @@ fn joining_rejects_a_swapped_creator() {
 fn snippets_roundtrip() {
     let (_t, mut a) = new_team();
     let s = Snippet { id: "s1".into(), name: "Disk".into(), command: "df -h".into() };
-    a.put(VaultUpdate { hosts: vec![], keys: vec![], snippets: vec![s], tunnels: vec![], proxies: None, groups: None }).unwrap();
+    a.put(VaultUpdate { hosts: vec![], keys: vec![], snippets: vec![s], tunnels: vec![], proxies: None, groups: None, themes: None }).unwrap();
     assert_eq!(a.view().data.snippets[0].command, "df -h");
 }
 
@@ -395,7 +395,7 @@ fn view_access_never_hands_over_secrets() {
     let key = a.generate_key("deploy", KeyAlgorithm::Ed25519, None, false).unwrap();
     let mut h2 = host("h2", "key-box");
     h2.auth = Auth::Key { key_id: key.id.clone() };
-    a.put(VaultUpdate { hosts: vec![with_password(host("h1", "pw-box"), "hunter2-password"), h2], keys: vec![key.clone()], snippets: vec![], tunnels: vec![], proxies: None, groups: None }).unwrap();
+    a.put(VaultUpdate { hosts: vec![with_password(host("h1", "pw-box"), "hunter2-password"), h2], keys: vec![key.clone()], snippets: vec![], tunnels: vec![], proxies: None, groups: None, themes: None }).unwrap();
     let private = a.secret_key(&key.id).unwrap().private_key;
     let (bob, b) = join(&t, &mut a, "Bob", Role::Member, Level::View);
 
@@ -525,7 +525,7 @@ fn a_hosts_secret_brings_its_key_along() {
     let key = a.generate_key("deploy", KeyAlgorithm::Ed25519, None, false).unwrap();
     let mut h = host("h1", "key-box");
     h.auth = Auth::Key { key_id: key.id.clone() };
-    a.put(VaultUpdate { hosts: vec![h], keys: vec![key.clone()], snippets: vec![], tunnels: vec![], proxies: None, groups: None }).unwrap();
+    a.put(VaultUpdate { hosts: vec![h], keys: vec![key.clone()], snippets: vec![], tunnels: vec![], proxies: None, groups: None, themes: None }).unwrap();
     let (bob, mut b) = join(&t, &mut a, "Bob", Role::Member, Level::None);
 
     set(&mut a, "h1", &bob, Level::Secret);
@@ -742,4 +742,100 @@ fn a_newer_versions_record_type_is_skipped_without_a_problem() {
     a.reload().unwrap();
     assert_eq!(a.view().data.hosts[0].label, "api-3");
     assert!(has_problem(&a, |p| matches!(p, Problem::Rejected { reason, .. } if reason == "unreadable changes")));
+}
+
+fn theme(id: &str, name: &str, bg: &str) -> TerminalTheme {
+    let mut colors = vec!["#d9dbe1".to_string(); TerminalTheme::COLORS];
+    colors[0] = bg.into();
+    TerminalTheme { id: id.into(), name: name.into(), colors }
+}
+
+fn themes(ts: Vec<TerminalTheme>) -> VaultUpdate {
+    VaultUpdate { hosts: vec![], keys: vec![], snippets: vec![], tunnels: vec![], proxies: None, groups: None, themes: Some(ts) }
+}
+
+#[test]
+fn themes_are_made_by_admins_and_seen_by_everyone() {
+    let (t, mut a) = new_team();
+    let (bob, mut b) = join(&t, &mut a, "Bob", Role::Member, Level::Edit);
+    let (_carol, mut c) = join(&t, &mut a, "Carol", Role::Admin, Level::Edit);
+
+    // A member can't add one, even with edit access to the hosts.
+    assert!(matches!(b.put(themes(vec![theme("t-bob", "Bob's", "#000000")])), Err(Error::Forbidden)));
+
+    // An admin adds one; every member sees it, a newcomer too.
+    c.put(themes(vec![theme("t1", "Prod", "#3a0000")])).unwrap();
+    b.reload().unwrap();
+    assert_eq!(b.view().data.themes, vec![theme("t1", "Prod", "#3a0000")]);
+    // Newcomers see it whatever access they get; one made admin later can change it.
+    a.reload().unwrap();
+    let (_dave, d) = join(&t, &mut a, "Dave", Role::Member, Level::None);
+    assert_eq!(d.view().data.themes.len(), 1);
+    let (erin, mut e) = join(&t, &mut a, "Erin", Role::Member, Level::View);
+    a.update_member(&erin.public().key_id(), Role::Admin).unwrap();
+    e.reload().unwrap();
+    e.put(themes(vec![theme("t1", "Prod!", "#3a0000")])).unwrap();
+    assert_eq!(e.view().data.themes[0].name, "Prod!");
+    e.put(themes(vec![theme("t1", "Prod", "#3a0000")])).unwrap();
+    a.reload().unwrap();
+
+    // A member can't change or delete it through the client...
+    assert!(matches!(b.put(themes(vec![theme("t1", "Mine now", "#3a0000")])), Err(Error::Forbidden)));
+    assert!(matches!(b.put(themes(vec![])), Err(Error::Forbidden)));
+    // ...nor past it, even after being given edit access to the theme.
+    set(&mut a, "t1", &bob, Level::Edit);
+    let meta = raw(&t.path, &bob).key_for(&t.path, "t1", Section::Meta);
+    let op = RecordOp::Set { coll: Coll::Theme, fields: BTreeMap::from([("name".into(), "Mine now".into())]) };
+    forge(&t.path, a.id(), &bob, "Bob-pc", Hlc { ms: u64::MAX / 2, c: 0 }, vec![sealed(&meta, &Payload::Record { record: "t1".into(), section: Section::Meta, ops: vec![op, RecordOp::Delete] })]);
+    a.reload().unwrap();
+    assert_eq!(a.view().data.themes[0].name, "Prod");
+    assert!(has_problem(&a, |p| matches!(p, Problem::Rejected { reason, .. } if reason == "change by a non-admin")));
+    assert!(has_problem(&a, |p| matches!(p, Problem::Rejected { reason, .. } if reason == "delete by a non-admin")));
+
+    // The admin renames and deletes it.
+    c.reload().unwrap();
+    c.put(themes(vec![theme("t1", "Production", "#3a0000")])).unwrap();
+    assert_eq!(c.view().data.themes[0].name, "Production");
+    c.put(themes(vec![])).unwrap();
+    assert!(c.view().data.themes.is_empty());
+}
+
+#[test]
+fn a_hosts_theme_stays_when_a_client_leaves_it_out() {
+    let (t, mut a) = new_team();
+    let mut h = host("h1", "api-1");
+    h.terminal_theme = Some(Some("t1".into()));
+    a.put(hosts(vec![h])).unwrap();
+    assert_eq!(a.view().data.hosts[0].terminal_theme, Some(Some("t1".into())));
+
+    // A client that doesn't know themes (a phone app) changes the label.
+    let (_bob, mut b) = join(&t, &mut a, "Bob", Role::Member, Level::Edit);
+    let mut data = b.view().data;
+    data.hosts[0].label = "api-2".into();
+    data.hosts[0].terminal_theme = None;
+    b.put(update_from(&data)).unwrap();
+    a.reload().unwrap();
+    let h = &a.view().data.hosts[0];
+    assert_eq!((h.label.as_str(), h.terminal_theme.clone()), ("api-2", Some(Some("t1".into()))));
+
+    // Taking it off is a null.
+    let mut data = a.view().data;
+    data.hosts[0].terminal_theme = Some(None);
+    a.put(update_from(&data)).unwrap();
+    assert_eq!(a.view().data.hosts[0].terminal_theme, Some(None));
+}
+
+#[test]
+fn a_theme_with_anything_but_hex_colours_is_not_shown() {
+    let (t, mut a) = new_team();
+    // The client refuses to write one...
+    a.put(themes(vec![theme("t1", "Evil", "red;background:url(https://x)")])).unwrap();
+    assert!(a.view().data.themes.is_empty());
+    // ...and a forged one stays hidden.
+    let team = raw(&t.path, &t.alice).team_key(&t.path);
+    let bad = theme("t2", "Evil", "url(https://x)");
+    let fields = serde_json::to_value(&bad).unwrap().as_object().unwrap().clone().into_iter().collect();
+    forge(&t.path, a.id(), &t.alice, "alice-forge", Hlc { ms: u64::MAX / 2, c: 0 }, vec![sealed(&team, &Payload::Record { record: "t2".into(), section: Section::Meta, ops: vec![RecordOp::Set { coll: Coll::Theme, fields }] })]);
+    a.reload().unwrap();
+    assert!(a.view().data.themes.is_empty());
 }

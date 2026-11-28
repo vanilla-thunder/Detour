@@ -58,6 +58,29 @@ pub struct Group {
     pub proxy_id: Option<String>,
 }
 
+/// A terminal colour theme kept in a vault, so a team's hosts look the same for everyone.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalTheme {
+    pub id: String,
+    pub name: String,
+    /// Background, foreground, cursor, selection, then the 16 ANSI colours (normal, bright):
+    /// `#rrggbb`, or `#rrggbbaa`.
+    pub colors: Vec<String>,
+}
+
+impl TerminalTheme {
+    pub const COLORS: usize = 20;
+    pub const MAX_NAME: usize = 60;
+
+    /// Colours end up in style sheets: only plain hex codes, as many as a theme has.
+    pub fn is_valid(&self) -> bool {
+        let hex = |c: &String| matches!(c.len(), 7 | 9) && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit());
+        let name = self.name.trim();
+        !self.id.is_empty() && !name.is_empty() && name.chars().count() <= Self::MAX_NAME && self.colors.len() == Self::COLORS && self.colors.iter().all(hex)
+    }
+}
+
 /// A person's own grouping of a team's hosts ("Mine"), kept in their personal vault.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -350,6 +373,9 @@ pub struct Host {
     /// Its place in its group; hosts without one come after, as they are.
     #[serde(default)]
     pub order: Option<f64>,
+    /// A theme of the same vault (or a built-in one) its terminals use instead of the setting.
+    #[serde(default)]
+    pub terminal_theme: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -387,6 +413,15 @@ pub struct HostView {
     pub forward_agent: bool,
     #[serde(default)]
     pub order: Option<f64>,
+    /// Absent from a client that doesn't know themes (`None`): the host keeps its theme.
+    /// `Some(None)` takes it off.
+    #[serde(default, deserialize_with = "present")]
+    pub terminal_theme: Option<Option<String>>,
+}
+
+/// A field that may be absent (`None`), null (`Some(None)`) or set.
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
 }
 
 /// A member's own login for a team host, kept in their personal vault.
@@ -467,6 +502,7 @@ impl From<&Host> for HostView {
             proxy_id: h.proxy_id.clone(),
             forward_agent: h.forward_agent,
             order: h.order,
+            terminal_theme: Some(h.terminal_theme.clone()),
         }
     }
 }
@@ -592,6 +628,8 @@ pub struct VaultData {
     pub proxies: Vec<ProxyEntry>,
     #[serde(default)]
     pub groups: Vec<Group>,
+    #[serde(default)]
+    pub themes: Vec<TerminalTheme>,
     #[serde(default)]
     pub known_hosts: Vec<KnownHost>,
     /// This person's team identity (Detour ID secret keys).
@@ -721,6 +759,8 @@ pub struct VaultView {
     pub proxies: Vec<ProxyView>,
     #[serde(default)]
     pub groups: Vec<Group>,
+    #[serde(default)]
+    pub themes: Vec<TerminalTheme>,
 }
 
 #[cfg(test)]
@@ -751,6 +791,7 @@ mod tests {
             proxy_password: None,
             proxy_id: None,
             forward_agent: false, order: None,
+            terminal_theme: None,
         };
         let json = serde_json::to_string(&HostView::from(&host)).unwrap();
         assert!(!json.contains("secret"));

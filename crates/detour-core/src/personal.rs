@@ -110,6 +110,9 @@ pub fn records_of(v: &VaultData, me: &Identity) -> BTreeMap<String, SyncRecord> 
     for g in &v.groups {
         put(g.id.clone(), Coll::Group, fields_of(g, &[]));
     }
+    for t in &v.themes {
+        put(t.id.clone(), Coll::Theme, fields_of(t, &[]));
+    }
     for k in &v.known_hosts {
         put(derived_id(me, "known", &k.endpoint), Coll::KnownHost, fields_of(k, &[]));
     }
@@ -185,6 +188,7 @@ pub fn adopt(v: &mut VaultData, records: &BTreeMap<String, SyncRecord>) -> Vec<S
     v.tunnels = merged(&v.tunnels, of(records, Coll::Tunnel), |t| t.id.clone());
     v.proxies = merged(&v.proxies, of(records, Coll::Proxy), |p| p.id.clone());
     v.groups = merged(&v.groups, of(records, Coll::Group), |g| g.id.clone());
+    v.themes = merged(&v.themes, of::<TerminalTheme>(records, Coll::Theme).into_iter().filter(TerminalTheme::is_valid).collect(), |t| t.id.clone());
     v.known_hosts = merged(&v.known_hosts, of(records, Coll::KnownHost), |k| k.endpoint.clone());
     v.team_own = records
         .values()
@@ -220,6 +224,7 @@ fn readable(id: &str, r: &SyncRecord) -> bool {
         Coll::TeamLink => is::<TeamLink>(id, r),
         Coll::Layout => r.fields.get("vault").is_some_and(Value::is_string) && is::<Layout>(id, r),
         Coll::GroupPrefs => r.fields.get("key").is_some_and(Value::is_string) && is::<GroupPrefs>(id, r),
+        Coll::Theme => is::<TerminalTheme>(id, r),
     }
 }
 

@@ -160,6 +160,7 @@ fn host(port: u16, auth: Auth) -> Host {
         proxy: None,
         proxy_password: None, proxy_id: None,
         forward_agent: false, order: None,
+        terminal_theme: None,
     }
 }
 

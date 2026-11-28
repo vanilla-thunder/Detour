@@ -21,11 +21,11 @@ fn temp_dir() -> PathBuf {
 }
 
 fn host(id: &str, label: &str, address: &str) -> HostView {
-    HostView { id: id.into(), group: String::new(), label: label.into(), address: address.into(), port: 22, user: "root".into(), auth: Auth::Password, tags: vec![], last_connected: None, has_password: false, new_password: None, own: None, proxy: None, has_proxy_password: false, new_proxy_password: None, proxy_id: None, forward_agent: false, order: None }
+    HostView { id: id.into(), group: String::new(), label: label.into(), address: address.into(), port: 22, user: "root".into(), auth: Auth::Password, tags: vec![], last_connected: None, has_password: false, new_password: None, own: None, proxy: None, has_proxy_password: false, new_proxy_password: None, proxy_id: None, forward_agent: false, order: None, terminal_theme: None }
 }
 
 fn hosts(hs: Vec<HostView>) -> VaultUpdate {
-    VaultUpdate { hosts: hs, keys: vec![], snippets: vec![], tunnels: vec![], proxies: None, groups: None }
+    VaultUpdate { hosts: hs, keys: vec![], snippets: vec![], tunnels: vec![], proxies: None, groups: None, themes: None }
 }
 
 fn team() -> (PathBuf, TeamVault) {

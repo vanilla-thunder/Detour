@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use detour_core::Error;
-use detour_core::model::{Auth, Group, GroupPrefsView, HostView, KeyAlgorithm, KnownHost, Snippet};
+use detour_core::model::{Auth, Group, GroupPrefsView, HostView, KeyAlgorithm, KnownHost, Snippet, TerminalTheme};
 use detour_core::store::{Store, VaultUpdate};
 use detour_core::sync;
 
@@ -24,14 +24,14 @@ fn device(tag: &str) -> Mutex<Store> {
 }
 
 fn host(id: &str, label: &str, auth: Auth) -> HostView {
-    HostView { id: id.into(), group: String::new(), label: label.into(), address: "10.0.0.7".into(), port: 22, user: "opsuser".into(), auth, tags: vec![], last_connected: None, has_password: false, new_password: None, own: None, proxy: None, has_proxy_password: false, new_proxy_password: None, proxy_id: None, forward_agent: false, order: None }
+    HostView { id: id.into(), group: String::new(), label: label.into(), address: "10.0.0.7".into(), port: 22, user: "opsuser".into(), auth, tags: vec![], last_connected: None, has_password: false, new_password: None, own: None, proxy: None, has_proxy_password: false, new_proxy_password: None, proxy_id: None, forward_agent: false, order: None, terminal_theme: None }
 }
 
 /// The UI's edit: the current view with `f` applied.
 fn edit(s: &Mutex<Store>, f: impl FnOnce(&mut VaultUpdate)) {
     let mut st = s.lock().unwrap();
     let v = st.view().unwrap();
-    let mut u = VaultUpdate { hosts: v.hosts, keys: v.keys, snippets: v.snippets, tunnels: v.tunnels, proxies: None, groups: Some(v.groups) };
+    let mut u = VaultUpdate { hosts: v.hosts, keys: v.keys, snippets: v.snippets, tunnels: v.tunnels, proxies: None, groups: Some(v.groups), themes: None };
     f(&mut u);
     st.put(u).unwrap();
 }
@@ -270,4 +270,25 @@ async fn teams_follow_their_person_to_other_devices() {
     let left: Vec<String> = desktop.lock().unwrap().teams().iter().map(|t| t.id.clone()).collect();
     assert_eq!(left, [other_id], "left everywhere");
     assert!(std::path::Path::new(&team_dir).join("vault.json").exists(), "the team's storage is untouched");
+}
+
+#[tokio::test]
+async fn own_themes_sync_between_devices() {
+    let (laptop, folder) = laptop_in_sync();
+    let code = sync::add_device(&laptop).await.unwrap();
+    let desktop = device("desktop");
+    sync::join_folder_sync(&desktop, folder, code.code).await.unwrap();
+
+    let mut colors = vec!["#d9dbe1".to_string(); TerminalTheme::COLORS];
+    colors[0] = "#3a0000".into();
+    let prod = TerminalTheme { id: "t1".into(), name: "Prod".into(), colors };
+    edit(&laptop, |u| {
+        u.themes = Some(vec![prod.clone()]);
+        u.hosts[0].terminal_theme = Some(Some("t1".into()));
+    });
+    laptop.lock().unwrap().sync_personal().unwrap();
+    desktop.lock().unwrap().sync_personal().unwrap();
+    let v = desktop.lock().unwrap().view().unwrap();
+    assert_eq!(v.themes, vec![prod]);
+    assert_eq!(v.hosts[0].terminal_theme, Some(Some("t1".into())));
 }

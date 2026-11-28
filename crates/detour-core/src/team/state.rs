@@ -40,9 +40,22 @@ pub enum Coll {
     OwnLogin,
     /// A team this person is in, so their other devices join it too (personal vaults only).
     TeamLink,
+    /// A terminal colour theme. In a team only owners and admins make, change or delete one.
+    Theme,
 }
 
 impl Coll {
+    /// Owners and admins create, change and delete such a record, any of them who can read it;
+    /// nobody else, whatever access they were given.
+    pub fn admins_only(self) -> bool {
+        matches!(self, Coll::Theme)
+    }
+
+    /// The access a change of such a record takes: the role does the rest for admins-only ones.
+    pub fn edit_level(self) -> Level {
+        if self.admins_only() { Level::View } else { Level::Edit }
+    }
+
     pub fn has_secret(self) -> bool {
         matches!(self, Coll::Host | Coll::Key | Coll::OwnLogin | Coll::TeamLink | Coll::Proxy | Coll::GroupPrefs)
     }
@@ -798,6 +811,12 @@ fn apply_record(st: &mut State, rid: &str, section: Section, op: RecordOp, v: &V
             if fields.keys().any(|f| coll.is_secret_field(f) != (section == Section::Secret)) {
                 return Err("field in the wrong section");
             }
+            if coll.admins_only() {
+                if !role.can_manage() {
+                    return Err("change by a non-admin");
+                }
+                ctx.needs.push(Need::Role(Role::Admin));
+            }
             let rec = st.records.entry(rid.to_string()).or_default();
             let creating = rec.coll.is_none();
             if creating {
@@ -813,10 +832,10 @@ fn apply_record(st: &mut State, rid: &str, section: Section, op: RecordOp, v: &V
                 if rec.coll != Some(coll) {
                     return Err("record type changed");
                 }
-                if my_level < Level::Edit {
+                if my_level < coll.edit_level() {
                     return Err("edit without access");
                 }
-                ctx.needs.push(Need::Level(rid.to_string(), Level::Edit));
+                ctx.needs.push(Need::Level(rid.to_string(), coll.edit_level()));
             }
             let was_new = creating || rec.is_deleted();
             // An edit made after seeing the delete brings the record back.
@@ -841,10 +860,17 @@ fn apply_record(st: &mut State, rid: &str, section: Section, op: RecordOp, v: &V
         }
         RecordOp::Delete => {
             let rec = st.records.get_mut(rid).filter(|r| r.coll.is_some()).ok_or("unknown record")?;
-            if my_level < Level::Edit {
+            let coll = rec.coll.unwrap();
+            if coll.admins_only() && !role.can_manage() {
+                return Err("delete by a non-admin");
+            }
+            if my_level < coll.edit_level() {
                 return Err("delete without access");
             }
-            ctx.needs.push(Need::Level(rid.to_string(), Level::Edit));
+            if coll.admins_only() {
+                ctx.needs.push(Need::Role(Role::Admin));
+            }
+            ctx.needs.push(Need::Level(rid.to_string(), coll.edit_level()));
             // Values are kept (hidden while deleted) so an undo or "keep" can restore them.
             rec.deleted = Some(v.clone());
             let (coll, name) = (rec.coll.unwrap(), rec.name());
