@@ -12,6 +12,7 @@ const en = {
     sameAsApp: "Same as the app",
     yours: "Your themes",
     newTheme: "New theme",
+    saveTo: "Keep in",
     import: "Import",
     share: "Copy code",
     copied: (name: string) => `Code of "${name}" copied`,

@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
 import "@xterm/xterm/css/xterm.css";
 import { AppWindow, ChevronDown, ChevronUp, ClipboardPaste, Columns2, Copy, Rows2, Search, ShieldAlert, ShieldQuestion, X } from "lucide-react";
 import type { Host } from "../lib/types";
-import { terminalColors } from "../lib/themes";
+import { findTheme, terminalColors } from "../lib/themes";
 import { runFakeSession, type SessionSecret, type SessionStatus } from "../lib/fakeShell";
 import { runRealSession, type HostKeyAnswer, type HostKeyQuestion } from "../lib/realSession";
 import { api, errorText, type SecretKind } from "../lib/api";
@@ -57,6 +57,13 @@ export function TerminalView({ host, paneId, active, initialCommand, attach, onS
   const [question, setQuestion] = useState<Question | null>(null);
   const [searching, setSearching] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  // The host's own theme (of its vault, or a built-in one) when it has one, else the setting's.
+  const themeId = ws.hosts.find((h) => h.id === host.id && h.vaultId === host.vaultId)?.terminalTheme ?? host.terminalTheme;
+  const theme = (themeId && findTheme(themeId, ws.themes.filter((t) => t.vaultId === host.vaultId))) || themes.terminal;
+  // Only a change of colours redraws the terminal, not every new copy of the vault.
+  const shade = theme.c.join();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const colors = useMemo(() => terminalColors(theme), [shade]);
   const cb = useRef({ onStatus, onExit, onSplit, onMoveFocus, clipboard: settings.clipboard, highlight: settings.highlight });
   cb.current = { onStatus, onExit, onSplit, onMoveFocus, clipboard: settings.clipboard, highlight: settings.highlight };
 
@@ -84,7 +91,7 @@ export function TerminalView({ host, paneId, active, initialCommand, attach, onS
       scrollback: settings.scrollback,
       // Search highlights use decorations.
       allowProposedApi: true,
-      theme: terminalColors(themes.terminal),
+      theme: colors,
     });
     const fit = new FitAddon();
     const search = new SearchAddon();
@@ -217,12 +224,12 @@ export function TerminalView({ host, paneId, active, initialCommand, attach, onS
     if (!term) return;
     term.options.fontSize = settings.fontSize;
     term.options.scrollback = settings.scrollback;
-    term.options.theme = terminalColors(themes.terminal);
+    term.options.theme = colors;
     // A hidden terminal has no size: fitting it would shrink it (and tell the server so).
     // It fits again when its tab comes forward.
     if (hostRef.current?.clientWidth) fitRef.current?.fit();
     term.refresh(0, term.rows - 1);
-  }, [settings.fontSize, settings.scrollback, themes.terminal]);
+  }, [settings.fontSize, settings.scrollback, colors]);
 
   useEffect(() => {
     if (!active) return;
@@ -247,7 +254,8 @@ export function TerminalView({ host, paneId, active, initialCommand, attach, onS
   };
 
   return (
-    <div className="terminal" onMouseDown={() => { termRef.current?.focus(); onFocus?.(); }} onFocusCapture={onFocus} onContextMenu={(e) => void onContextMenu(e)}>
+    // xterm's own element is a ".terminal" too: both take the host's background through the variable.
+    <div className="terminal" style={{ "--term": colors.background } as CSSProperties} onMouseDown={() => { termRef.current?.focus(); onFocus?.(); }} onFocusCapture={onFocus} onContextMenu={(e) => void onContextMenu(e)}>
       <div className="terminal-inner" ref={hostRef} />
       {searching && searchRef.current && (
         <SearchBar

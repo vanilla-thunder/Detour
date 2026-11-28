@@ -13,6 +13,7 @@ const zh: typeof en = {
     sameAsApp: "与应用相同",
     yours: "你的主题",
     newTheme: "新建主题",
+    saveTo: "保存到",
     import: "导入",
     share: "复制代码",
     copied: (name: string) => `已复制“${name}”的代码`,

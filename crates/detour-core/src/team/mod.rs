@@ -818,7 +818,8 @@ impl TeamVault {
         }
         if let Some(themes) = &update.themes {
             // Owners and admins only: the logs refuse anyone else's change anyway.
-            let old_themes: BTreeMap<String, TerminalTheme> = self.records::<TerminalTheme>(Coll::Theme).into_iter().map(|t| (t.id.clone(), t)).collect();
+            // Measured against what clients are shown: a hidden (broken) theme isn't taken for deleted.
+            let old_themes: BTreeMap<String, TerminalTheme> = self.data().themes.into_iter().map(|t| (t.id.clone(), t)).collect();
             for t in themes.iter().filter(|t| t.is_valid() && old_themes.get(&t.id) != Some(*t)) {
                 self.require_role(Role::Admin)?;
                 self.put_record(&mut d, Coll::Theme, &t.id, old_themes.get(&t.id).map(|o| fields_of(o, &[])), fields_of(t, &[]))?;
@@ -1073,7 +1074,8 @@ impl TeamVault {
         // Every team key, so the newcomer can read the whole member history.
         d.give(&m, self.team_keys());
         for (rid, r) in &self.state.records {
-            let Some(coll) = r.coll else { continue };
+            // A record without a key of its own (only a forged one) can't be handed over.
+            let Some(coll) = r.coll.filter(|_| r.gens.contains_key(&Section::Meta)) else { continue };
             // Themes are for everyone, whatever else they see; admins change them by their role.
             let level = if coll.admins_only() { Level::View } else { access.normalize(coll) };
             if level > Level::None && self.level(rid) >= level && self.holds_current(rid, level) {

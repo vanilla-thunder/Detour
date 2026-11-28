@@ -838,4 +838,8 @@ fn a_theme_with_anything_but_hex_colours_is_not_shown() {
     forge(&t.path, a.id(), &t.alice, "alice-forge", Hlc { ms: u64::MAX / 2, c: 0 }, vec![sealed(&team, &Payload::Record { record: "t2".into(), section: Section::Meta, ops: vec![RecordOp::Set { coll: Coll::Theme, fields }] })]);
     a.reload().unwrap();
     assert!(a.view().data.themes.is_empty());
+
+    // A member's edit, sent without the hidden theme, isn't taken for deleting it.
+    let (_bob, mut b) = join(&t, &mut a, "Bob", Role::Member, Level::Edit);
+    b.put(VaultUpdate { themes: Some(b.view().data.themes), ..hosts(vec![host("h1", "api-1")]) }).unwrap();
 }

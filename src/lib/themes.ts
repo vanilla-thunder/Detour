@@ -12,6 +12,9 @@ export interface Theme {
   c: string[];
 }
 
+/** How many colours a theme has. */
+export const THEME_COLORS = 20;
+
 const ANSI = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"] as const;
 
 const t = (id: string, name: string, base: string, normal: string, bright: string): Theme => ({ id, name, c: [...base.split(" "), ...normal.split(" "), ...bright.split(" ")] });
@@ -36,6 +39,12 @@ export const builtinThemes: Theme[] = [
 /** The pseudo themes a setting can name instead of a theme. */
 export const SYSTEM = "system";
 export const SAME_AS_APP = "app";
+
+/** Something that came from outside (a vault, storage) and is safe to use as a theme: colours go into style sheets. */
+export const isTheme = (x: unknown): x is Theme => {
+  const t = x as Theme | null;
+  return !!t && typeof t.id === "string" && typeof t.name === "string" && Array.isArray(t.c) && t.c.length === THEME_COLORS && t.c.every((c) => typeof c === "string" && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(c));
+};
 
 export const findTheme = (id: string, custom: Theme[]) => custom.find((x) => x.id === id) ?? builtinThemes.find((x) => x.id === id);
 

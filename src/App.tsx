@@ -10,7 +10,7 @@ import { hit, keysOf, recording, setOverrides } from "./lib/shortcuts";
 import { MAX_PANES, carried, insert, isPane, neighbour, panes as panesOf, remove as removePane, type Layout, type Side, type SplitDir } from "./lib/panes";
 import { checkForUpdate, installUpdate as installFound, updateErrorText } from "./lib/updates";
 import type { Settings, Workspace } from "./lib/types";
-import { SAME_AS_APP, SYSTEM, appColors, builtinThemes, findTheme, isLight, terminalColors, type Theme } from "./lib/themes";
+import { SAME_AS_APP, SYSTEM, appColors, builtinThemes, findTheme, isLight, isTheme, terminalColors, type Theme } from "./lib/themes";
 import type { SessionStatus } from "./lib/fakeShell";
 import { Sidebar } from "./components/Sidebar";
 import { HostsView } from "./components/HostsView";
@@ -80,6 +80,26 @@ function loadSettings(): Settings {
   }
 }
 
+const THEME_CACHE_KEY = "detour.themesInUse";
+
+/** The own themes in use as the vault last had them, for the lock screen. */
+function cachedThemes(): Theme[] {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(THEME_CACHE_KEY) ?? "[]");
+    return Array.isArray(list) ? list.filter(isTheme) : [];
+  } catch {
+    return [];
+  }
+}
+
+function cacheThemes(list: Theme[]) {
+  try {
+    localStorage.setItem(THEME_CACHE_KEY, JSON.stringify(list.filter((t) => !builtinThemes.includes(t)).map(({ id, name, c }) => ({ id, name, c }))));
+  } catch {
+    /* private mode: the lock screen shows Detour's own look */
+  }
+}
+
 type Phase = "loading" | "setup" | "locked" | "ready";
 
 const emptyWorkspace = (): Workspace => ({
@@ -91,6 +111,7 @@ const emptyWorkspace = (): Workspace => ({
   tunnels: [],
   proxies: [],
   groups: [],
+  themes: [],
   layouts: {},
   groupPrefs: [],
   activity: [],
@@ -264,6 +285,7 @@ export default function App() {
         tunnels: [...data.tunnels.map((t) => ({ ...t, state: running.get(t.id)?.state ?? t.state, connections: running.get(t.id)?.connections, error: running.get(t.id)?.error })), ...others(w.tunnels)],
         proxies: [...data.proxies, ...others(w.proxies)],
         groups: [...data.groups, ...others(w.groups)],
+        themes: [...data.themes, ...others(w.themes)],
         groupPrefs: groupPrefs ?? w.groupPrefs,
       };
     };
@@ -503,13 +525,26 @@ export default function App() {
     mq.addEventListener("change", on);
     return () => mq.removeEventListener("change", on);
   }, []);
+  // Your own themes live in the personal vault; while it is locked, the last ones used stand in.
+  const vaultThemes = ws?.themes;
   const themes = useMemo(() => {
     const fallback = builtinThemes[0]!;
+    const known: Theme[] = vaultThemes ?? cachedThemes();
     const appId = settings.theme === SYSTEM ? (systemDark ? "detour-dark" : "detour-light") : settings.theme;
-    const app: Theme = findTheme(appId, settings.customThemes) ?? fallback;
-    const terminal: Theme = settings.terminalTheme === SAME_AS_APP ? app : findTheme(settings.terminalTheme, settings.customThemes) ?? app;
+    const app: Theme = findTheme(appId, known) ?? fallback;
+    const terminal: Theme = settings.terminalTheme === SAME_AS_APP ? app : findTheme(settings.terminalTheme, known) ?? app;
+    if (vaultThemes) cacheThemes([app, terminal]);
     return { app, terminal };
-  }, [settings.theme, settings.terminalTheme, settings.customThemes, systemDark]);
+  }, [settings.theme, settings.terminalTheme, vaultThemes, systemDark]);
+
+  // Themes made before they were kept in the vault go into the personal one, once.
+  useEffect(() => {
+    if (phase !== "ready" || !ws || !settings.customThemes.length) return;
+    const known = new Set(ws.themes.map((t) => t.id));
+    const moved = settings.customThemes.filter((t) => isTheme(t) && !known.has(t.id)).map((t) => ({ id: t.id, name: t.name, c: t.c, vaultId: "personal" }));
+    if (moved.length) setWs((w) => w && { ...w, themes: [...w.themes, ...moved] });
+    setSettingsState((s) => ({ ...s, customThemes: [] }));
+  }, [phase, ws, settings.customThemes]);
 
   useEffect(() => {
     const root = document.documentElement;

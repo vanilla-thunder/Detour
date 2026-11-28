@@ -13,6 +13,7 @@ const de: typeof en = {
     sameAsApp: "Wie die App",
     yours: "Deine Designs",
     newTheme: "Neues Design",
+    saveTo: "Speichern in",
     import: "Importieren",
     share: "Code kopieren",
     copied: (name: string) => `Code von „${name}“ kopiert`,

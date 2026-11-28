@@ -67,9 +67,9 @@ export const mockWorkspace = (): Workspace => {
     { id: "h2", vaultId: "personal", group: t.home, label: "nas", address: "192.168.1.10", port: 22, user: "admin", auth: { type: "password" }, tags: ["storage"], hasPassword: true, os: "freebsd", online: true, lastConnected: ago(5 * D) },
     { id: "h3", vaultId: "personal", group: "VPS", label: "vpn-fra", address: "203.0.113.17", port: 2222, user: "root", auth: { type: "key", keyId: "k1" }, tags: ["wireguard"], hasPassword: false, os: "debian", online: false, lastConnected: ago(3 * D) },
 
-    { id: "h10", vaultId: "acme", group: "Production", label: "api-1", address: "10.0.1.11", port: 22, user: "deploy", auth: { type: "key", keyId: "k2" }, access: "edit", tags: ["api", "prod"], hasPassword: false, os: "ubuntu", online: true, lastConnected: ago(D + 2 * H) },
-    { id: "h11", vaultId: "acme", group: "Production", label: "api-2", address: "10.0.1.12", port: 22, user: "deploy", auth: { type: "key", keyId: "k2" }, access: "edit", tags: ["api", "prod"], hasPassword: false, os: "ubuntu", online: true, lastConnected: ago(D + 2 * H) },
-    { id: "h12", vaultId: "acme", group: "Production", label: "db-primary", address: "10.0.2.5", port: 22, user: "dba", auth: { type: "key", keyId: "k2" }, access: "edit", tags: ["postgres", "prod"], hasPassword: false, proxyId: "p1", os: "debian", online: true, lastConnected: ago(2 * D) },
+    { id: "h10", vaultId: "acme", group: "Production", terminalTheme: "th-prod", label: "api-1", address: "10.0.1.11", port: 22, user: "deploy", auth: { type: "key", keyId: "k2" }, access: "edit", tags: ["api", "prod"], hasPassword: false, os: "ubuntu", online: true, lastConnected: ago(D + 2 * H) },
+    { id: "h11", vaultId: "acme", group: "Production", terminalTheme: "th-prod", label: "api-2", address: "10.0.1.12", port: 22, user: "deploy", auth: { type: "key", keyId: "k2" }, access: "edit", tags: ["api", "prod"], hasPassword: false, os: "ubuntu", online: true, lastConnected: ago(D + 2 * H) },
+    { id: "h12", vaultId: "acme", group: "Production", terminalTheme: "th-prod", label: "db-primary", address: "10.0.2.5", port: 22, user: "dba", auth: { type: "key", keyId: "k2" }, access: "edit", tags: ["postgres", "prod"], hasPassword: false, proxyId: "p1", os: "debian", online: true, lastConnected: ago(2 * D) },
     { id: "h13", vaultId: "acme", group: "Staging", label: "staging", address: "staging.acme.internal", port: 22, user: "deploy", auth: { type: "agent" }, access: "edit", tags: ["staging"], hasPassword: false, os: "alpine", online: true, lastConnected: ago(3 * H) },
     { id: "h14", vaultId: "acme", group: "Staging", label: "ci-runner", address: "10.0.9.3", port: 22, user: "runner", auth: { type: "key", keyId: "k2" }, access: "edit", tags: ["ci"], hasPassword: false, proxyId: "p1", os: "fedora", online: false },
 
@@ -110,6 +110,15 @@ export const mockWorkspace = (): Workspace => {
 
   layouts: {},
   groupPrefs: [],
+  themes: [
+    {
+      id: "th-prod",
+      vaultId: "acme",
+      name: "Prod",
+      c: ["#1c0a0a", "#f1dede", "#ff6b6b", "#ff6b6b52", "#2a1414", "#ff5f56", "#5fd38d", "#f2c14e", "#7aa2f7", "#d38cff", "#5fc9d9", "#e6d5d5", "#6e4a4a", "#ff8a80", "#7ee2a8", "#ffd479", "#9cb8ff", "#e3adff", "#86e0ea", "#fff2f2"],
+      access: "edit",
+    },
+  ],
   groups: [
     { id: "g1", vaultId: "acme", name: "Production", order: 1, access: "edit" },
     { id: "g2", vaultId: "acme", name: "Staging", order: 2, access: "edit" },

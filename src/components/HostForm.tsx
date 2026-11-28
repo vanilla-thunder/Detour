@@ -5,6 +5,7 @@ import { isNoGroup } from "./common";
 import { useStore } from "../lib/store";
 import { ProxyDialog, proxySummary } from "./ProxiesView";
 import { tr, useT } from "../i18n";
+import { builtinThemes } from "../lib/themes";
 
 /** The proxy written into a host by an older version, shown as a choice of its own. */
 const LEGACY = "legacy";
@@ -29,6 +30,8 @@ export interface HostDraft {
   wasProxy: Proxy | null;
   wasProxyId: string;
   forwardAgent: boolean;
+  /** A theme id, or "" for the one in Settings. */
+  terminalTheme: string;
 }
 
 function proxyFields(h: Pick<Host, "proxy" | "proxyId"> | null) {
@@ -56,12 +59,13 @@ export function draftFromHost(h: Host): HostDraft {
     tags: h.tags.join(", "),
     password: "",
     forwardAgent: !!h.forwardAgent,
+    terminalTheme: h.terminalTheme ?? "",
     ...proxyFields(h),
   };
 }
 
 export function emptyDraft(keys: SshKey[], group = ""): HostDraft {
-  return { label: "", address: "", port: "22", user: "root", group, authType: keys.length ? "key" : "password", keyId: keys[0]?.id ?? "", tags: "", password: "", forwardAgent: false, ...proxyFields(null) };
+  return { label: "", address: "", port: "22", user: "root", group, authType: keys.length ? "key" : "password", keyId: keys[0]?.id ?? "", tags: "", password: "", forwardAgent: false, terminalTheme: "", ...proxyFields(null) };
 }
 
 export function draftErrors(d: HostDraft) {
@@ -88,7 +92,7 @@ function routeOf(d: HostDraft): Pick<Host, "proxy" | "proxyId"> {
 }
 
 /** The typed host password is not part of the host; it goes to the vault via api.hostSetPassword. */
-export function applyDraft(d: HostDraft): Pick<Host, "label" | "address" | "port" | "user" | "group" | "auth" | "tags" | "proxy" | "proxyId" | "forwardAgent"> {
+export function applyDraft(d: HostDraft): Pick<Host, "label" | "address" | "port" | "user" | "group" | "auth" | "tags" | "proxy" | "proxyId" | "forwardAgent" | "terminalTheme"> {
   return {
     ...routeOf(d),
     label: d.label.trim() || d.address.trim(),
@@ -99,6 +103,7 @@ export function applyDraft(d: HostDraft): Pick<Host, "label" | "address" | "port
     auth: d.authType === "key" ? { type: "key", keyId: d.keyId } : { type: d.authType },
     tags: d.tags.split(",").map((t) => t.trim()).filter(Boolean),
     forwardAgent: d.forwardAgent,
+    terminalTheme: d.terminalTheme || null,
   };
 }
 
@@ -129,6 +134,9 @@ export function HostFields({ draft, set, keys, groups, showErrors, passwordSaved
   const { ws, vault } = useStore();
   const [newProxy, setNewProxy] = useState(false);
   const proxies = ws.proxies.filter((p) => p.vaultId === vault.id);
+  // A team host can only use the team's themes: its members don't have yours.
+  const themes = ws.themes.filter((th) => th.vaultId === vault.id);
+  const themeKnown = !draft.terminalTheme || [...themes, ...builtinThemes].some((th) => th.id === draft.terminalTheme);
   const errors = draftErrors(draft);
   const err = (e: string | null) => (showErrors ? e : null);
   const legacy = draft.wasProxy && draft.wasProxy.type !== "jump" ? draft.wasProxy : null;
@@ -237,6 +245,19 @@ export function HostFields({ draft, set, keys, groups, showErrors, passwordSaved
           <input className="input" value={draft.tags} onChange={(e) => set({ tags: e.target.value })} placeholder="prod, api" />
         </Field>
       </div>
+      <Field label={t.hosts.form.terminalTheme}>
+        <select className="input" value={themeKnown ? draft.terminalTheme : ""} onChange={(e) => set({ terminalTheme: e.target.value })}>
+          <option value="">{t.hosts.form.themeFromSettings}</option>
+          {themes.length > 0 && (
+            <optgroup label={vault.kind === "personal" ? t.settings.picker.yours : vault.name}>
+              {themes.map((th) => <option key={th.id} value={th.id}>{th.name}</option>)}
+            </optgroup>
+          )}
+          <optgroup label={t.hosts.form.builtinThemes}>
+            {builtinThemes.map((th) => <option key={th.id} value={th.id}>{th.name}</option>)}
+          </optgroup>
+        </select>
+      </Field>
     </>
   );
 }

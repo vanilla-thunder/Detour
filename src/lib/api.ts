@@ -16,7 +16,8 @@ import { fakeKeyMaterial, parsePrivateKey } from "./keys";
 import { mockSecrets } from "./mockData";
 import { mockFiles } from "./mockFiles";
 import { mockLocal } from "./mockLocal";
-import type { ActivityItem, Coll, Conflict, Group, GroupPrefs, Host, Layout, Level, OwnLogin, Problem, ProxyKind, ProxySecret, Role, SavedProxy, Snippet, SshKey, Tunnel } from "./types";
+import type { ActivityItem, Coll, Conflict, Group, GroupPrefs, Host, Layout, Level, OwnLogin, Problem, ProxyKind, ProxySecret, Role, SavedProxy, Snippet, SshKey, Tunnel, VaultTheme } from "./types";
+import { isTheme } from "./themes";
 import { demoSync } from "./mockSync";
 
 export interface CoreInfo {
@@ -155,6 +156,12 @@ type SnippetView = Omit<Snippet, "vaultId" | "access">;
 type TunnelView = Omit<Tunnel, "vaultId" | "state" | "error" | "access">;
 type ProxyView = Omit<SavedProxy, "vaultId" | "access">;
 type GroupView = Omit<Group, "vaultId" | "access">;
+/** detour_core::model::TerminalTheme */
+interface ThemeView {
+  id: string;
+  name: string;
+  colors: string[];
+}
 
 /** A proxy read from a link or a config. */
 export interface ParsedProxy {
@@ -170,6 +177,7 @@ export interface VaultView {
   tunnels: TunnelView[];
   proxies: ProxyView[];
   groups: GroupView[];
+  themes?: ThemeView[];
 }
 
 export interface PersonalData {
@@ -179,6 +187,7 @@ export interface PersonalData {
   tunnels: Tunnel[];
   proxies: SavedProxy[];
   groups: Group[];
+  themes: VaultTheme[];
 }
 
 const PERSONAL = "personal";
@@ -191,6 +200,8 @@ export function fromView(v: VaultView, vaultId = PERSONAL): PersonalData {
     tunnels: v.tunnels.map((t) => ({ ...t, vaultId, state: "off" })),
     proxies: (v.proxies ?? []).map((p) => ({ ...p, vaultId })),
     groups: (v.groups ?? []).map((g) => ({ ...g, vaultId })),
+    // Colours go into style sheets: a theme from a vault is used only if every one is a plain hex code.
+    themes: (v.themes ?? []).map((t) => ({ id: t.id, name: t.name, c: t.colors, vaultId })).filter(isTheme),
   };
 }
 
@@ -202,6 +213,7 @@ export function toView(d: PersonalData): VaultView {
     tunnels: d.tunnels.map(({ vaultId: _v, state: _s, error: _e, access: _a, connections: _c, ...t }) => t),
     proxies: d.proxies.map(({ vaultId: _v, access: _a, ...p }) => p),
     groups: d.groups.map(({ vaultId: _v, access: _a, ...g }) => g),
+    themes: d.themes.map((t) => ({ id: t.id, name: t.name, colors: t.c })),
   };
 }
 

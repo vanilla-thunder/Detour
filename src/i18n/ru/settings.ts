@@ -13,6 +13,7 @@ const ru: typeof en = {
     sameAsApp: "Как у приложения",
     yours: "Ваши темы",
     newTheme: "Новая тема",
+    saveTo: "Где хранить",
     import: "Импорт",
     share: "Скопировать код",
     copied: (name: string) => `Код «${name}» скопирован`,

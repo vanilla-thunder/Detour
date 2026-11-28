@@ -2,6 +2,8 @@ import { Fragment, useState } from "react";
 import { ArrowLeft, Check, ChevronRight, Copy, Download, Pencil, Plus, Share2, Trash2 } from "lucide-react";
 import { useT } from "../i18n";
 import { copyText, uid, useStore } from "../lib/store";
+import { canManage } from "../lib/teams";
+import type { VaultTheme } from "../lib/types";
 import { SAME_AS_APP, SYSTEM, appColors, builtinThemes, isHex, readableOn, normHex, parseTheme, terminalColors, themeCode, type Theme } from "../lib/themes";
 import { Button, Field, IconButton, Modal } from "./ui";
 
@@ -63,52 +65,72 @@ function Swatch({ theme }: { theme: Theme }) {
 
 /* ---------- picking, making, sharing and importing ---------- */
 
-type View = { kind: "grid" } | { kind: "edit"; draft: Theme } | { kind: "import" };
+type View = { kind: "grid" } | { kind: "edit"; draft: VaultTheme } | { kind: "import" };
+
+const PERSONAL = "personal";
 
 function ThemePicker({ kind, onClose }: { kind: Kind; onClose: () => void }) {
   const all = useT();
   const t = all.settings.picker;
-  const { settings, setSettings, themes, toast } = useStore();
+  const { settings, setSettings, themes, toast, ws, update } = useStore();
   const [view, setView] = useState<View>({ kind: "grid" });
   const key = settingKey(kind);
   const value = settings[key];
-  const custom = settings.customThemes;
   const choose = (id: string) => setSettings({ [key]: id });
+  // Your own themes, then each team's; a team's are changed by its owners and admins.
+  const sections = ws.vaults
+    .map((v) => ({ vault: v, list: ws.themes.filter((th) => th.vaultId === v.id) }))
+    .filter((sec) => sec.list.length > 0);
+  const targets = ws.vaults.filter((v) => v.kind === "personal" || (v.joined && canManage(v.myRole)));
+  const editable = (th: VaultTheme) => targets.some((v) => v.id === th.vaultId);
+  const same = (a: VaultTheme) => (b: VaultTheme) => a.id === b.id && a.vaultId === b.vaultId;
 
   const share = async (theme: Theme) =>
     toast((await copyText(themeCode(theme))) ? { text: t.copied(theme.name), tone: "success" } : { text: all.common.copyFailed, tone: "error" });
 
-  const remove = (theme: Theme) => {
+  const remove = (theme: VaultTheme) => {
     const before = settings;
     const fallbackId = kind === "app" ? "detour-dark" : SAME_AS_APP;
+    update((w) => ({ ...w, themes: w.themes.filter((x) => !same(theme)(x)) }));
     setSettings({
-      customThemes: custom.filter((x) => x.id !== theme.id),
       theme: settings.theme === theme.id ? "detour-dark" : settings.theme,
       terminalTheme: settings.terminalTheme === theme.id ? SAME_AS_APP : settings.terminalTheme,
       ...(value === theme.id ? { [key]: fallbackId } : {}),
     });
-    toast({ text: t.deleted(theme.name), action: { label: t.undo, run: () => setSettings({ customThemes: before.customThemes, theme: before.theme, terminalTheme: before.terminalTheme }) } });
+    toast({
+      text: t.deleted(theme.name),
+      action: {
+        label: t.undo,
+        run: () => {
+          update((w) => ({ ...w, themes: w.themes.some(same(theme)) ? w.themes : [...w.themes, theme] }));
+          setSettings({ theme: before.theme, terminalTheme: before.terminalTheme });
+        },
+      },
+    });
   };
 
-  const save = (draft: Theme) => {
-    const exists = custom.some((x) => x.id === draft.id);
-    setSettings({ customThemes: exists ? custom.map((x) => (x.id === draft.id ? draft : x)) : [...custom, draft], [key]: draft.id });
+  const save = (draft: VaultTheme) => {
+    update((w) => ({ ...w, themes: w.themes.some(same(draft)) ? w.themes.map((x) => (same(draft)(x) ? draft : x)) : [...w.themes, draft] }));
+    setSettings({ [key]: draft.id });
     setView({ kind: "grid" });
   };
 
   const current = kind === "app" ? themes.app : themes.terminal;
-  const copyOf = (theme: Theme): Theme => ({ id: uid("theme-"), name: t.copyName(theme.name), custom: true, c: [...theme.c] });
+  const copyOf = (theme: Theme): VaultTheme => ({ id: uid("theme-"), name: t.copyName(theme.name), c: [...theme.c], vaultId: PERSONAL });
 
-  if (view.kind === "edit") return <ThemeEditor draft={view.draft} onSave={save} onBack={() => setView({ kind: "grid" })} onClose={onClose} />;
+  if (view.kind === "edit") {
+    const isNew = !ws.themes.some(same(view.draft));
+    return <ThemeEditor draft={view.draft} targets={isNew ? targets : []} onSave={save} onBack={() => setView({ kind: "grid" })} onClose={onClose} />;
+  }
   if (view.kind === "import")
     return (
       <ImportTheme
         onBack={() => setView({ kind: "grid" })}
         onClose={onClose}
         onImported={(theme) => {
-          setSettings({ customThemes: [...custom, theme], [key]: theme.id });
+          // Imported into your own; "Edit copy" puts it in a team.
+          save({ id: theme.id, name: theme.name, c: theme.c, vaultId: PERSONAL });
           toast({ text: t.added(theme.name), tone: "success" });
-          setView({ kind: "grid" });
         }}
       />
     );
@@ -170,18 +192,28 @@ function ThemePicker({ kind, onClose }: { kind: Kind; onClose: () => void }) {
             { icon: Pencil, label: t.editCopy, run: () => setView({ kind: "edit", draft: copyOf(th) }) },
           ]))}
         </div>
-        {custom.length > 0 && (
-          <>
-            <div className="theme-section">{t.yours}</div>
+        {sections.map(({ vault, list }) => (
+          <Fragment key={vault.id}>
+            <div className="theme-section">{vault.kind === "personal" ? t.yours : vault.name}</div>
             <div className="theme-grid">
-              {custom.map((th) => card(th, [
-                { icon: Share2, label: t.share, run: () => void share(th) },
-                { icon: Pencil, label: t.edit, run: () => setView({ kind: "edit", draft: { ...th, c: [...th.c] } }) },
-                { icon: Trash2, label: all.common.delete, run: () => remove(th) },
-              ]))}
+              {list.map((th) =>
+                card(
+                  th,
+                  editable(th)
+                    ? [
+                        { icon: Share2, label: t.share, run: () => void share(th) },
+                        { icon: Pencil, label: t.edit, run: () => setView({ kind: "edit", draft: { ...th, c: [...th.c] } }) },
+                        { icon: Trash2, label: all.common.delete, run: () => remove(th) },
+                      ]
+                    : [
+                        { icon: Share2, label: t.share, run: () => void share(th) },
+                        { icon: Pencil, label: t.editCopy, run: () => setView({ kind: "edit", draft: copyOf(th) }) },
+                      ],
+                ),
+              )}
             </div>
-          </>
-        )}
+          </Fragment>
+        ))}
       </div>
     </Modal>
   );
@@ -189,7 +221,8 @@ function ThemePicker({ kind, onClose }: { kind: Kind; onClose: () => void }) {
 
 /* ---------- making a theme ---------- */
 
-function ThemeEditor({ draft: initial, onSave, onBack, onClose }: { draft: Theme; onSave: (t: Theme) => void; onBack: () => void; onClose: () => void }) {
+/** `targets`: where a new theme can be kept, when there is a choice (your own, teams you manage). */
+function ThemeEditor({ draft: initial, targets, onSave, onBack, onClose }: { draft: VaultTheme; targets: { id: string; name: string; kind: string }[]; onSave: (t: VaultTheme) => void; onBack: () => void; onClose: () => void }) {
   const t = useT().settings.picker;
   const [draft, setDraft] = useState(initial);
   const set = (i: number, v: string) => setDraft((d) => ({ ...d, c: d.c.map((x, j) => (j === i ? v : x)) }));
@@ -200,7 +233,7 @@ function ThemeEditor({ draft: initial, onSave, onBack, onClose }: { draft: Theme
       title={t.editTitle}
       width={780}
       onClose={onClose}
-      onSubmit={() => ready && onSave({ ...draft, name: draft.name.trim(), custom: true })}
+      onSubmit={() => ready && onSave({ ...draft, name: draft.name.trim() })}
       footer={
         <>
           <Button type="button" variant="ghost" icon={ArrowLeft} onClick={onBack}>{t.back}</Button>
@@ -214,9 +247,18 @@ function ThemeEditor({ draft: initial, onSave, onBack, onClose }: { draft: Theme
           <Preview kind="app" theme={draft} />
           <Preview kind="terminal" theme={draft} />
         </div>
-        <Field label={t.name}>
-          <input className="input" value={draft.name} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} maxLength={60} />
-        </Field>
+        <div className="row">
+          <Field label={t.name}>
+            <input className="input" value={draft.name} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} maxLength={60} />
+          </Field>
+          {targets.length > 1 && (
+            <Field label={t.saveTo}>
+              <select className="input" value={draft.vaultId} onChange={(e) => setDraft((d) => ({ ...d, vaultId: e.target.value }))}>
+                {targets.map((v) => <option key={v.id} value={v.id}>{v.kind === "personal" ? t.yours : v.name}</option>)}
+              </select>
+            </Field>
+          )}
+        </div>
         <div className="theme-base">
           {base.map((label, i) => (
             <ColorField key={label} label={label} value={draft.c[i]!} onChange={(v) => set(i, v)} />

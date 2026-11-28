@@ -13,6 +13,7 @@ const uk: typeof en = {
     sameAsApp: "Як у застосунку",
     yours: "Ваші теми",
     newTheme: "Нова тема",
+    saveTo: "Де зберігати",
     import: "Імпорт",
     share: "Скопіювати код",
     copied: (name: string) => `Код «${name}» скопійовано`,

@@ -1,6 +1,7 @@
 // Mirrors crates/detour-core/src/model.rs and team/*. Fields marked "mock"
 // exist only for demo data.
 import type { LangSetting } from "../i18n";
+import type { Theme } from "./themes";
 
 export type VaultKind = "personal" | "team";
 
@@ -102,6 +103,8 @@ export interface Host {
   order?: number | null;
   /** The server may use your keys while you're connected (`ssh -A`). */
   forwardAgent?: boolean;
+  /** A theme of the same vault, or a built-in one, its terminals use instead of the setting. */
+  terminalTheme?: string | null;
   /** mock: demo hosts only */
   os?: Os;
   /** mock: demo hosts only; real reachability is known only when connecting */
@@ -167,6 +170,13 @@ export interface SavedProxy {
 
 /** A group of hosts with its place among the others (detour_core::model::Group).
  *  Hosts name their group; one without a record comes after those with one. */
+/** A terminal theme kept in a vault (detour_core::model::TerminalTheme). */
+export interface VaultTheme extends Theme {
+  vaultId: string;
+  /** Team only: your access. */
+  access?: Level;
+}
+
 export interface Group {
   id: string;
   vaultId: string;
@@ -299,6 +309,8 @@ export interface Workspace {
   tunnels: Tunnel[];
   proxies: SavedProxy[];
   groups: Group[];
+  /** Terminal themes kept in vaults: your own (personal) and each team's. */
+  themes: VaultTheme[];
   /** This person's own grouping of each team's hosts, by team id. */
   layouts: Record<string, Layout>;
   groupPrefs: GroupPrefs[];
@@ -329,7 +341,7 @@ export interface Settings {
   sidebarCollapsed: boolean;
   /** The terminals' theme: a theme id, or "app" for the app's. */
   terminalTheme: string;
-  /** Themes made or imported on this device. */
+  /** Themes made on this device by earlier versions: moved into the personal vault once it is open. */
   customThemes: import("./themes").Theme[];
   /** Keyboard shortcuts chosen instead of the defaults. */
   shortcuts: import("./shortcuts").Overrides;
