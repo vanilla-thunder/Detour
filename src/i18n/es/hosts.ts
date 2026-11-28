@@ -79,7 +79,6 @@ const es: typeof en = {
     forwardAgentRisk: "El root de este servidor puede usar tus claves mientras estés conectado",
     terminalTheme: "Tema del terminal",
     themeFromSettings: "Como en Ajustes",
-    builtinThemes: "Integrados",
     group: "Grupo",
     noGroup: "Sin grupo",
     tags: "Etiquetas",

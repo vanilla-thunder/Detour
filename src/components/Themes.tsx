@@ -4,7 +4,7 @@ import { useT } from "../i18n";
 import { copyText, uid, useStore } from "../lib/store";
 import { canManage } from "../lib/teams";
 import type { VaultTheme } from "../lib/types";
-import { SAME_AS_APP, SYSTEM, appColors, builtinThemes, isHex, readableOn, normHex, parseTheme, terminalColors, themeCode, type Theme } from "../lib/themes";
+import { SAME_AS_APP, SYSTEM, appColors, builtinThemes, findTheme, isHex, readableOn, normHex, parseTheme, terminalColors, themeCode, type Theme } from "../lib/themes";
 import { Button, Field, IconButton, Modal } from "./ui";
 
 type Kind = "app" | "terminal";
@@ -51,6 +51,62 @@ export function ThemeSetting({ kind }: { kind: Kind }) {
       </button>
       {picking && <ThemePicker kind={kind} onClose={() => setPicking(false)} />}
     </div>
+  );
+}
+
+/* ---------- a host's theme ---------- */
+
+/**
+ * A host's terminal theme: "" for the setting's, a theme of its vault, or a built-in one.
+ * `themes`: the vault's own, `vaultLabel` names them.
+ */
+export function HostThemeField({ value, themes: own, vaultLabel, onChange }: { value: string; themes: Theme[]; vaultLabel: string; onChange: (id: string) => void }) {
+  const all = useT();
+  const t = all.settings.picker;
+  const { themes } = useStore();
+  const [picking, setPicking] = useState(false);
+  const chosen = value ? findTheme(value, own) : undefined;
+  const shown = chosen ?? themes.terminal;
+
+  const card = (id: string, name: string, preview: Theme) => {
+    const on = (chosen ? value : "") === id;
+    return (
+      <div key={id || "setting"} className={`theme-card ${on ? "on" : ""}`}>
+        <button type="button" className="theme-card-pick" aria-pressed={on} onClick={() => onChange(id)}>
+          <Preview kind="terminal" theme={preview} />
+        </button>
+        <span className="theme-card-name">
+          <span className="ellipsis">{name}</span>
+          {on && <Check size={14} className="theme-card-check" />}
+        </span>
+      </div>
+    );
+  };
+
+  return (
+    <>
+      <button type="button" className="theme-current" onClick={() => setPicking(true)}>
+        <Swatch theme={shown} />
+        <span>{chosen ? chosen.name : all.hosts.form.themeFromSettings}</span>
+        <ChevronRight size={14} className="muted" />
+      </button>
+      {picking && (
+        <Modal title={all.hosts.form.terminalTheme} width={780} onClose={() => setPicking(false)} onSubmit={() => setPicking(false)} footer={<><span className="grow" /><Button type="submit" variant="primary">{t.done}</Button></>}>
+          <div className="theme-scroll">
+            <div className="theme-grid">
+              {card("", all.hosts.form.themeFromSettings, themes.terminal)}
+              {builtinThemes.map((th) => card(th.id, th.name, th))}
+            </div>
+            {own.length > 0 && (
+              <>
+                <div className="theme-section">{vaultLabel}</div>
+                <div className="theme-grid">{own.map((th) => card(th.id, th.name, th))}</div>
+              </>
+            )}
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
 

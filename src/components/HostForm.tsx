@@ -5,7 +5,7 @@ import { isNoGroup } from "./common";
 import { useStore } from "../lib/store";
 import { ProxyDialog, proxySummary } from "./ProxiesView";
 import { tr, useT } from "../i18n";
-import { builtinThemes } from "../lib/themes";
+import { HostThemeField } from "./Themes";
 
 /** The proxy written into a host by an older version, shown as a choice of its own. */
 const LEGACY = "legacy";
@@ -136,7 +136,6 @@ export function HostFields({ draft, set, keys, groups, showErrors, passwordSaved
   const proxies = ws.proxies.filter((p) => p.vaultId === vault.id);
   // A team host can only use the team's themes: its members don't have yours.
   const themes = ws.themes.filter((th) => th.vaultId === vault.id);
-  const themeKnown = !draft.terminalTheme || [...themes, ...builtinThemes].some((th) => th.id === draft.terminalTheme);
   const errors = draftErrors(draft);
   const err = (e: string | null) => (showErrors ? e : null);
   const legacy = draft.wasProxy && draft.wasProxy.type !== "jump" ? draft.wasProxy : null;
@@ -246,17 +245,7 @@ export function HostFields({ draft, set, keys, groups, showErrors, passwordSaved
         </Field>
       </div>
       <Field label={t.hosts.form.terminalTheme}>
-        <select className="input" value={themeKnown ? draft.terminalTheme : ""} onChange={(e) => set({ terminalTheme: e.target.value })}>
-          <option value="">{t.hosts.form.themeFromSettings}</option>
-          {themes.length > 0 && (
-            <optgroup label={vault.kind === "personal" ? t.settings.picker.yours : vault.name}>
-              {themes.map((th) => <option key={th.id} value={th.id}>{th.name}</option>)}
-            </optgroup>
-          )}
-          <optgroup label={t.hosts.form.builtinThemes}>
-            {builtinThemes.map((th) => <option key={th.id} value={th.id}>{th.name}</option>)}
-          </optgroup>
-        </select>
+        <HostThemeField value={draft.terminalTheme} themes={themes} vaultLabel={vault.kind === "personal" ? t.settings.picker.yours : vault.name} onChange={(terminalTheme) => set({ terminalTheme })} />
       </Field>
     </>
   );

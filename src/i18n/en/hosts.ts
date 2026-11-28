@@ -78,7 +78,6 @@ const en = {
     forwardAgentRisk: "Root on this server can use your keys while you're connected",
     terminalTheme: "Terminal theme",
     themeFromSettings: "As in Settings",
-    builtinThemes: "Built-in",
     group: "Group",
     noGroup: "No group",
     tags: "Tags",

@@ -79,7 +79,6 @@ const zh: typeof en = {
     forwardAgentRisk: "连接期间，此服务器上的 root 可以使用你的密钥",
     terminalTheme: "终端主题",
     themeFromSettings: "与设置相同",
-    builtinThemes: "内置",
     group: "分组",
     noGroup: "未分组",
     tags: "标签",

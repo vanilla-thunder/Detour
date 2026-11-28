@@ -79,7 +79,6 @@ const ru: typeof en = {
     forwardAgentRisk: "Root на этом сервере может пользоваться вашими ключами, пока вы подключены",
     terminalTheme: "Тема терминала",
     themeFromSettings: "Как в настройках",
-    builtinThemes: "Встроенные",
     group: "Группа",
     noGroup: "Без группы",
     tags: "Теги",

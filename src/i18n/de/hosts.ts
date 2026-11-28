@@ -79,7 +79,6 @@ const de: typeof en = {
     forwardAgentRisk: "Root auf diesem Server kann deine Schlüssel nutzen, solange du verbunden bist",
     terminalTheme: "Terminal-Design",
     themeFromSettings: "Wie in den Einstellungen",
-    builtinThemes: "Eingebaut",
     group: "Gruppe",
     noGroup: "Ohne Gruppe",
     tags: "Tags",

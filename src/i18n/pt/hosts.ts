@@ -79,7 +79,6 @@ const pt: typeof en = {
     forwardAgentRisk: "O root deste servidor pode usar suas chaves enquanto você estiver conectado",
     terminalTheme: "Tema do terminal",
     themeFromSettings: "Como nas Configurações",
-    builtinThemes: "Integrados",
     group: "Grupo",
     noGroup: "Sem grupo",
     tags: "Tags",
