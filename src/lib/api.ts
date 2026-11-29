@@ -23,6 +23,8 @@ import { demoSync } from "./mockSync";
 export interface CoreInfo {
   coreVersion: string;
   os: string;
+  /** A dev build: installed beside the app, never updated. */
+  dev: boolean;
 }
 
 /** Errors from detour-core, see `detour_core::Error`. */

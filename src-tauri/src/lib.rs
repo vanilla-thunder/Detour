@@ -164,11 +164,13 @@ async fn core_me<R: tauri::Runtime>(app: tauri::AppHandle<R>, core: State<'_, Ar
 struct CoreInfo {
     core_version: &'static str,
     os: &'static str,
+    /// A dev build (`--features dev-build`): installed beside the app, with a vault of its own and no updates.
+    dev: bool,
 }
 
 #[tauri::command]
 fn core_info() -> CoreInfo {
-    CoreInfo { core_version: detour_core::VERSION, os: std::env::consts::OS }
+    CoreInfo { core_version: detour_core::VERSION, os: std::env::consts::OS, dev: cfg!(feature = "dev-build") }
 }
 
 /// Writes a file the user picked in the native save dialog (key export).
@@ -495,9 +497,16 @@ fn tray<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<()> {
     Ok(())
 }
 
-/// `DETOUR_DATA_DIR` overrides where the vault lives (tests, portable installs).
+/// `DETOUR_DATA_DIR` overrides where the vault lives (tests, portable installs). A dev build
+/// keeps its own, so it never touches the installed app's vault.
 fn data_dir() -> PathBuf {
-    std::env::var_os("DETOUR_DATA_DIR").map(Into::into).unwrap_or_else(detour_core::store::Store::default_dir)
+    std::env::var_os("DETOUR_DATA_DIR").map(Into::into).unwrap_or_else(|| {
+        if cfg!(feature = "dev-build") {
+            directories::ProjectDirs::from("dev", "detour", "Detour Dev").map(|d| d.data_dir().to_path_buf()).unwrap_or_else(|| PathBuf::from(".detour-dev"))
+        } else {
+            detour_core::store::Store::default_dir()
+        }
+    })
 }
 
 /// The app's commands and state, shared by the real window and the IPC tests.
@@ -550,7 +559,11 @@ pub fn run() {
         app = app.plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)));
     }
     // The updater reads its key and address from tauri.conf.json, which test builds don't have.
-    builder(app.plugin(tauri_plugin_updater::Builder::new().build()), data_dir())
+    // A dev build is not updated: a release would replace it.
+    if !cfg!(feature = "dev-build") {
+        app = app.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    builder(app, data_dir())
         .manage(TrayOnly(AtomicBool::new(tray_only)))
         .setup(move |app| {
             // The window is made here, not from the config: a vault folder of its own (a test vault,

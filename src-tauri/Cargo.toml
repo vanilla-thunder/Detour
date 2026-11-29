@@ -33,6 +33,11 @@ tauri-plugin-process = "2.4.0"
 tauri-plugin-opener = "2.7.2"
 tauri-plugin-single-instance = "2.5.5"
 trash = "=5.3.0"
+directories = "6.0.0"
+
+[features]
+# An app installed beside the released one: see tauri.dev-build.conf.json.
+dev-build = []
 
 # Windows Hello (quick unlock).
 [target.'cfg(windows)'.dependencies]

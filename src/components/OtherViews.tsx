@@ -242,7 +242,7 @@ export function SettingsView() {
             <Button size="sm" onClick={() => void api.logTail(0).then((l) => api.openLocal(l.dir)).catch((e) => toast({ text: errorText(e), tone: "error" }))}>{t.openLog}</Button>
           </div>
         )}
-        {api.real && (
+        {api.real && !coreInfo?.dev && (
           <>
             <div className="setting">
               <span>{t.updates}</span>
